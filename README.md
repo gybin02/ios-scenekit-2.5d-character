@@ -120,3 +120,104 @@ bpy.ops.wm.usd_export(filepath='Resources/Models/People.usdz', export_animation=
 | 旋转速度 | 120°/s | SCNAction.rotateBy(y: 2π, duration: 3) |
 | 模型实际尺寸 | — | 宽88 × 高85 × 深16 单位 |
 | 相机位置 | — | SCNVector3(0, 40, 120) |
+
+---
+
+## iOS 3D 游戏开发流程（SceneKit）
+
+### 技术选型
+
+| 框架 | 适用场景 | 特点 |
+|------|---------|------|
+| **SceneKit** | 3D 游戏、角色展示、可视化 | 成熟稳定，支持物理引擎、粒子、骨骼动画，与 UIKit/SpriteKit 混合使用 |
+| RealityKit | AR 应用、空间计算 | 面向 AR/VisionOS，PBR 渲染，不适合传统游戏 |
+| Metal | 高性能自定义渲染 | 底层 GPU API，需自行实现渲染管线 |
+| Unity/Unreal | 大型跨平台游戏 | 第三方引擎，功能全面但包体大 |
+
+### 典型开发流程
+
+```
+1. 建模阶段（美术）
+   Blender / Maya / 3ds Max → 导出 FBX/glTF
+
+2. 资源转换（开发）
+   FBX → Blender CLI → USDZ/DAE
+   或 FBX → Xcode SceneKit Editor → .scn（Xcode 26 已移除）
+
+3. 场景搭建
+   代码构建 SCNScene / 或 Xcode Scene Editor (.scn 文件)
+
+4. 逻辑开发
+   SCNAction（动画）/ SCNPhysicsBody（物理）/ SCNRenderer（自定义渲染）
+
+5. UI 叠加
+   SCNView + UIKit overlay / SpriteKit overlay (SCNView.overlaySKScene)
+
+6. 优化发布
+   LOD、纹理压缩、遮挡剔除、Metal shader 优化
+```
+
+### 3D 素材格式一览
+
+#### SceneKit 原生支持的格式
+
+| 格式 | 扩展名 | 骨骼 | 动画 | 说明 |
+|------|--------|:---:|:---:|------|
+| **SceneKit Archive** | `.scn` | ✅ | ✅ | SceneKit 原生格式，加载最快 |
+| **USDZ** | `.usdz` | ✅ | ✅ | Apple 推荐格式，支持 AR Quick Look |
+| **USD** | `.usd/.usda/.usdc` | ✅ | ✅ | 通用场景描述，USDZ 的基础 |
+| **COLLADA** | `.dae` | ✅ | ✅ | XML 格式，需符合 Apple 规范 |
+| **Alembic** | `.abc` | ❌ | ✅ | 顶点动画/流体缓存 |
+| **OBJ** | `.obj` | ❌ | ❌ | 仅静态网格 + UV |
+| **STL** | `.stl` | ❌ | ❌ | 3D 打印格式，无材质 |
+| **PLY** | `.ply` | ❌ | ❌ | 点云/扫描数据 |
+
+#### 常见源文件格式（需转换）
+
+| 格式 | 扩展名 | 来源 | 转换方式 |
+|------|--------|------|---------|
+| **FBX** | `.fbx` | Maya/3ds Max/Blender | Blender CLI → USDZ |
+| **glTF/GLB** | `.gltf/.glb` | Blender/Web3D | Blender CLI → USDZ |
+| **Blend** | `.blend` | Blender | Blender CLI → USDZ |
+| **MAX** | `.max` | 3ds Max | 需先在 3ds Max 中导出 FBX |
+| **C4D** | `.c4d` | Cinema 4D | 导出 FBX 或 USD |
+
+#### 纹理/贴图格式
+
+| 格式 | 用途 | 说明 |
+|------|------|------|
+| `.png` | 通用贴图（含透明通道） | 最常用 |
+| `.jpg` | 大尺寸背景/无透明 | 文件小 |
+| `.exr/.hdr` | 环境光照贴图 (IBL) | 高动态范围 |
+| `.ktx/.astc` | GPU 压缩纹理 | 运行时性能最优 |
+
+### 推荐工作流
+
+```
+美术交付 FBX + 贴图 PNG
+        ↓
+Blender CLI (headless)
+        ↓
+    People.usdz（含骨骼、动画、材质）
+        ↓
+Xcode 项目 Resources/
+        ↓
+SCNScene(url:) 加载 → SCNView 渲染
+```
+
+**关键命令：**
+```bash
+# 安装 Blender
+brew install --cask blender
+
+# FBX → USDZ（保留骨骼+动画+材质）
+blender --background --python-expr "
+import bpy
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.fbx(filepath='input.fbx')
+bpy.ops.wm.usd_export(filepath='output.usdz', export_animation=True, export_materials=True)
+"
+
+# USDZ → SCN（可选，用 Swift 脚本）
+# SceneKit 可直接加载 .usdz，无需转 .scn
+```
